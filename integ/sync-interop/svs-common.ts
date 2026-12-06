@@ -6,15 +6,11 @@ import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 
 export const args = yargs(hideBin(process.argv))
-  .option("svs3", {
-    default: false,
-    type: "boolean",
-  })
   .positional("me", {
     coerce(arg: string) {
       return new Name(arg);
     },
-    default: `/NDNts-${process.pid}-${Date.now()}`,
+    default: "/NDNts-svs3",
     type: "string",
   })
   .parseSync();
@@ -27,7 +23,6 @@ export async function openSvSync(wantHMAC: boolean): Promise<SvSync> {
 
   const opts: SvSync.Options = {
     groupPrefix,
-    svs3: args.svs3, // eslint-disable-line @typescript-eslint/no-deprecated
   };
 
   if (wantHMAC) {

@@ -65,15 +65,15 @@ corepack pnpm literate integ/sync-interop/psync-partial-subscriber.ts
 Test environment:
 
 * Ubuntu 26.04
-* ndn-cxx 0.9.0-39-g093f5006
-* NFD 24.07-34-g146968d3
-* Node.js 26.5.0
-* Go 1.26.4
+* ndn-cxx 0.9.0-42-g8cff8f06
+* NFD 24.07-35-g23c53535
+* Node.js 26.4.0
+* Go 1.27.3
 
 Reference implementation:
 
-* [StateVectorSync C++ library](https://github.com/named-data/ndn-svs) commit `a93724758aca71a4ea327574ef7af46770a81a40` (2026-06-01)
-* [NDNd](https://github.com/named-data/ndnd) commit `c45174db7d18dc5b9b5d632d1439e8a5c945fca2` (2026-07-11)
+* [StateVectorSync C++ library](https://github.com/named-data/ndn-svs) commit `f03c991568be6e0d373b61b5f83c7521e6a13476` (2026-12-04)
+* [NDNd](https://github.com/named-data/ndnd) commit `4593618b9a271e04560a2c4e142ca127cc78da0e` (2026-11-09)
 
 Build reference program:
 
@@ -93,41 +93,34 @@ sudo systemctl restart nfd
 nfdc strategy set /ndn/svs /localhost/nfd/strategy/multicast
 ```
 
-Test `SvSync` (SVS v2):
+Test `SvSync`:
 
 ```bash
-# C++: in ndn-svs directory
-LD_LIBRARY_PATH=build ./build/examples/core /cpp-${RANDOM}
-
 # in NDNts directory
-corepack pnpm literate integ/sync-interop/svsync.ts /NDNts-${RANDOM}
-```
+corepack pnpm literate integ/sync-interop/svsync.ts
 
-Test `SvSync` (SVS v3):
+# C++: in ndn-svs directory
+LD_LIBRARY_PATH=build ./build/examples/core /cpp-svs3
 
-```bash
 # NDNd: in ndnd directory
 go run ./std/examples/svs/pure-sync /ndnd-svs3
-
-# in NDNts directory
-corepack pnpm literate integ/sync-interop/svsync.ts --svs3 /NDNts-svs3
 ```
 
-Test `SvPublisher`:
+Test `SvPublisher` (currently broken):
 
 ```bash
 # in NDNts directory
-corepack pnpm literate integ/sync-interop/svsps-publisher.ts /NDNts-${RANDOM}
+corepack pnpm literate integ/sync-interop/svsps-publisher.ts
 
 # C++: in ndn-svs directory
-LD_LIBRARY_PATH=build ./build/examples/chat-pubsub /cpp-${RANDOM}
+LD_LIBRARY_PATH=build ./build/examples/chat-pubsub /cpp-svs3
 ```
 
-Test `SvSubscriber`:
+Test `SvSubscriber` (currently broken):
 
 ```bash
 # C++: in ndn-svs directory
-LD_LIBRARY_PATH=build ./build/examples/chat-pubsub /cpp-${RANDOM}
+LD_LIBRARY_PATH=build ./build/examples/chat-pubsub /cpp-svs3
 
 # in NDNts directory
 corepack pnpm literate integ/sync-interop/svsps-subscriber.ts
