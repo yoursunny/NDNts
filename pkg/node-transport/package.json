@@ -28,7 +28,7 @@
     "event-iterator": "^2.0.0",
     "p-event": "^8.0.2",
     "tslib": "^2.9.1",
-    "type-fest": "^5.10.0",
+    "type-fest": "^6.0.3",
     "url-format-lax": "^2.0.0",
     "url-parse-lax": "^6.0.0"
   },
@@ -36,10 +36,9 @@
     "@ndn/fw": "workspace:*",
     "@ndn/packet": "workspace:*",
     "@ndn/util": "workspace:*",
-    "@types/netmask": "^2.0.6",
     "@types/url-format-lax": "^2.0.3",
     "@types/url-parse-lax": "^5.0.2",
-    "netmask": "^2.1.1",
+    "netmask": "^2.1.2",
     "streaming-iterables": "^8.0.1"
   }
 }

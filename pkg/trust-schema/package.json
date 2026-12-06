@@ -33,7 +33,7 @@
     "@ndn/util": "workspace:*",
     "obliterator": "^2.0.5",
     "tslib": "^2.9.1",
-    "type-fest": "^5.10.0"
+    "type-fest": "^6.0.3"
   },
   "devDependencies": {
     "@ndn/l3face": "workspace:^",

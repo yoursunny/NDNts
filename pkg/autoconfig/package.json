@@ -36,11 +36,11 @@
     "default-gateway": "^7.2.2",
     "p-event": "^8.0.2",
     "tslib": "^2.9.1",
-    "type-fest": "^5.10.0"
+    "type-fest": "^6.0.3"
   },
   "devDependencies": {
     "@types/default-gateway": "^7.2.2",
-    "@types/koa": "^3.0.3",
+    "@types/koa": "^3.0.4",
     "koa": "^3.3.0"
   }
 }

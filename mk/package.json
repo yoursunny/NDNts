@@ -9,6 +9,6 @@
     "js-yaml": "^5.5.0",
     "readlink": "^3.0.0",
     "split2": "^4.2.0",
-    "type-fest": "^5.10.0"
+    "type-fest": "^6.0.3"
   }
 }
