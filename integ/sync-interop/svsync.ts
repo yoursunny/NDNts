@@ -3,7 +3,7 @@ import { console } from "@ndn/util";
 
 import { args, openSvSync } from "./svs-common";
 
-const sync = await openSvSync(false);
+const sync = await openSvSync();
 
 sync.addEventListener("update", (update) => {
   const { id, loSeqNum, hiSeqNum } = update;

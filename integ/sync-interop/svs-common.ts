@@ -1,6 +1,6 @@
 import { exitClosers, openUplinks } from "@ndn/cli-common";
 import { createSigner, createVerifier, HMAC } from "@ndn/keychain";
-import { Name } from "@ndn/packet";
+import { Name, type Signer, type Verifier } from "@ndn/packet";
 import { SvSync } from "@ndn/svs";
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
@@ -18,20 +18,20 @@ export const args = yargs(hideBin(process.argv))
 export const groupPrefix = new Name("/ndn/svs");
 export const myDataPrefix = args.me.append(...groupPrefix.comps);
 
-export async function openSvSync(wantHMAC: boolean): Promise<SvSync> {
+export async function makeHMAC(): Promise<[Signer, Verifier]> {
+  const key = await HMAC.cryptoGenerate({
+    importRaw: Buffer.from("dGhpcyBpcyBhIHNlY3JldCBtZXNzYWdl", "base64"),
+  }, false);
+  return [createSigner(HMAC, key), createVerifier(HMAC, key)];
+}
+
+export async function openSvSync(hmac: Pick<SvSync.Options, "signer" | "verifier"> = {}): Promise<SvSync> {
   await openUplinks();
 
   const opts: SvSync.Options = {
     groupPrefix,
+    ...hmac,
   };
-
-  if (wantHMAC) {
-    const key = await HMAC.cryptoGenerate({
-      importRaw: Buffer.from("dGhpcyBpcyBhIHNlY3JldCBtZXNzYWdl", "base64"),
-    }, false);
-    opts.signer = createSigner(HMAC, key);
-    opts.verifier = createVerifier(HMAC, key);
-  }
 
   const sync = await SvSync.create(opts);
   exitClosers.push(sync);

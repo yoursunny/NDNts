@@ -1,5 +1,6 @@
 import { produce, type Producer, type ProducerHandler, type ProducerOptions } from "@ndn/endpoint";
-import { Data, Name, type NameLike, type NamingConvention, nullSigner, type Signer } from "@ndn/packet";
+import { SequenceNum } from "@ndn/naming-convention2";
+import { Data, Name, type NameLike, nullSigner, type Signer } from "@ndn/packet";
 import type { DataStore as S } from "@ndn/repo-api";
 import { BufferChunkSource, type ChunkOptions, DataProducer } from "@ndn/segmented-object";
 import { Encoder } from "@ndn/tlv";
@@ -9,7 +10,7 @@ import { Mutex } from "wait-your-turn";
 
 import { ContentTypeEncap, MappingKeyword, TT, Version0 } from "./an";
 import { MappingEntry } from "./mapping-entry";
-import { conventionSeqNum, type SvSync } from "./sync";
+import type { SvSync } from "./sync";
 
 /** SVS-PS publisher. */
 export class SvPublisher {
@@ -23,7 +24,6 @@ export class SvPublisher {
     outerSigner = nullSigner,
     mappingSigner = nullSigner,
   }: SvPublisher.Options) {
-    this.conventionSeqNum = sync[conventionSeqNum];
     this.node = sync.add(id);
     this.nodeSyncPrefix = this.node.dataInterestPrefix;
     this.store = store;
@@ -51,10 +51,9 @@ export class SvPublisher {
     );
   }
 
-  private readonly conventionSeqNum: NamingConvention<number>;
   private readonly node: SvSync.Node;
   private readonly nodeMutex = new Mutex();
-  private readonly nodeSyncPrefix: Name;
+  private readonly nodeSyncPrefix: Name; // /<node-prefix>/<group-prefix>/t=<bootstrap-time>
   private readonly store: SvPublisher.DataStore;
   private readonly chunkOptions: ChunkOptions;
   private readonly innerSigner: Signer;
@@ -63,7 +62,7 @@ export class SvPublisher {
   private readonly mappingProducer: Producer;
 
   /** Publisher node ID. */
-  public get id(): Name { return this.node.id; }
+  public get id(): SvSync.ID { return this.node.id; }
 
   /**
    * Stop publisher operations.
@@ -98,7 +97,7 @@ export class SvPublisher {
 
   private async publishInner(name: Name, inner: readonly Data[], entry: MappingEntry): Promise<number> {
     const seqNum = this.node.seqNum + 1;
-    const seqNumComp = this.conventionSeqNum.create(seqNum);
+    const seqNumComp = SequenceNum.create(seqNum);
 
     entry.seqNum = seqNum;
     entry.name = name;
@@ -127,7 +126,7 @@ export class SvPublisher {
   }
 
   private readonly handleOuter: ProducerHandler = (interest) => {
-    if (!interest.name.get(this.nodeSyncPrefix.length)?.is(this.conventionSeqNum)) {
+    if (!interest.name.get(this.nodeSyncPrefix.length)?.is(SequenceNum)) {
       return undefined;
     }
     return this.store.find(interest);
@@ -137,16 +136,16 @@ export class SvPublisher {
     const loSeqNumComp = name.get(-2)!;
     const hiSeqNumComp = name.get(-1)!;
     if (name.length !== this.nodeSyncPrefix.length + 3 ||
-      !loSeqNumComp.is(this.conventionSeqNum) ||
-      !hiSeqNumComp.is(this.conventionSeqNum)) {
+      !loSeqNumComp.is(SequenceNum) ||
+      !hiSeqNumComp.is(SequenceNum)) {
       return undefined;
     }
-    const loSeqNum = loSeqNumComp.as(this.conventionSeqNum);
-    const hiSeqNum = hiSeqNumComp.as(this.conventionSeqNum);
+    const loSeqNum = loSeqNumComp.as(SequenceNum);
+    const hiSeqNum = hiSeqNumComp.as(SequenceNum);
 
     const recordNames: Name[] = [];
     for (let i = loSeqNum; i <= hiSeqNum; ++i) {
-      recordNames.push(this.nodeSyncPrefix.append(MappingKeyword, this.conventionSeqNum.create(i)));
+      recordNames.push(this.nodeSyncPrefix.append(MappingKeyword, SequenceNum.create(i)));
     }
     const entries = await Promise.all(recordNames.map(async (recordName) => {
       const record = await this.store.get(recordName);
@@ -154,7 +153,7 @@ export class SvPublisher {
     }));
     const payload = Encoder.encode([
       TT.MappingData,
-      this.node.id,
+      this.node.id.name,
       ...entries,
     ]);
     return new Data(name, payload);

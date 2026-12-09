@@ -25,7 +25,6 @@ beforeAll(async () => {
     suppressionPeriod: 50,
     signer: signerS,
     verifier: verifierS,
-    svs3: false, // eslint-disable-line @typescript-eslint/no-deprecated
   };
   pubOpts = {
     innerSigner: signerI,
@@ -91,7 +90,8 @@ async function publishCheck(
 
   for (const update of received) {
     expect(update).toBeDefined();
-    expect(update!.publisher).toEqualName(publisher.id);
+    expect(update!.publisher.name).toEqualName(publisher.id.name);
+    expect(update!.publisher.boot).toBe(publisher.id.boot);
     expect(update!.seqNum).toBe(seqNum);
     expect(update!.name).toEqualName(name);
     expect(update!.payload).toEqualUint8Array(payload);

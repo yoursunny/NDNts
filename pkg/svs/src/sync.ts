@@ -1,5 +1,5 @@
 import { Forwarder, type FwFace, FwPacket } from "@ndn/fw";
-import { GenericNumber, SequenceNum, Timestamp } from "@ndn/naming-convention2";
+import { GenericNumber, SequenceNum } from "@ndn/naming-convention2";
 import { Data, Interest, Name, type NameLike, type NamingConvention, noopSigning, nullSigner, type Signer, TT as l3TT, type Verifier } from "@ndn/packet";
 import { type SyncNode, type SyncProtocol, SyncUpdate } from "@ndn/sync-api";
 import { Decoder, Encoder } from "@ndn/tlv";
@@ -8,7 +8,7 @@ import { consume, tap } from "streaming-iterables";
 import type { Promisable } from "type-fest";
 import { TypedEventTarget } from "typescript-event-target";
 
-import { TT, Version2, Version3 } from "./an";
+import { BootTimestamp, TT, Version2, Version3 } from "./an";
 import { IDImpl, StateVector } from "./state-vector";
 
 interface DebugEntry {
@@ -234,7 +234,7 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
     }
 
     if (n === "P" || n < 0) { // dataInterestPrefix or buildDataInterestName
-      const comps = this.svs3 ? [...this.groupPrefix.comps, Timestamp.create(id.boot)] : this.groupPrefix.comps;
+      const comps = this.svs3 ? [...this.groupPrefix.comps, BootTimestamp.create(id.boot)] : this.groupPrefix.comps;
       if (n === "P") {
         return id.name.append(...comps);
       }
@@ -515,22 +515,19 @@ export namespace SvSync {
    *
    * Note: the `Name` variant will be deleted when SVS v2 support is dropped.
    */
-  export type ID = Name & StateVector.ID;
+  export type ID = StateVector.ID;
 
   export interface Node extends SyncNode<ID> {
     /**
-     * Return the prefix for Data Interest Names.
-     * See `buildDataInterestName` for the conventions.
+     * Return the prefix for Data Interest Names:
+     * `/<node-prefix>/<group-prefix>/t=<bootstrap-time>`
      */
     readonly dataInterestPrefix: Name;
 
     /**
      * Build Data Interest Name for the given sequence number.
-     * @param seqNum - Sequence number; omit to obtain the prefix without sequence number.
-     *
-     * This follows the recommended syntax:
-     * - `/<node-prefix>/<group-prefix>/<seq-num>` (SVS v2)
-     * - `/<node-prefix>/<group-prefix>/t=<bootstrap-time>/seq=<seq>` (SVS v3)
+     * @param seqNum - Sequence number.
+     * @returns `/<node-prefix>/<group-prefix>/t=<bootstrap-time>/seq=<seq>`
      */
     buildDataInterestName: (seqNum: number) => Name;
   }

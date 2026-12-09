@@ -70,7 +70,7 @@ Test environment:
 * Node.js 26.4.0
 * Go 1.27.3
 
-Reference implementation:
+Other implementations:
 
 * [StateVectorSync C++ library](https://github.com/named-data/ndn-svs) commit `f03c991568be6e0d373b61b5f83c7521e6a13476` (2026-12-04)
 * [NDNd](https://github.com/named-data/ndnd) commit `4593618b9a271e04560a2c4e142ca127cc78da0e` (2026-11-09)
@@ -106,7 +106,7 @@ LD_LIBRARY_PATH=build ./build/examples/core /cpp-svs3
 go run ./std/examples/svs/pure-sync /ndnd-svs3
 ```
 
-Test `SvPublisher` (currently broken):
+Test `SvPublisher` ([in development against ndn-svs#38](https://github.com/named-data/ndn-svs/pull/38)):
 
 ```bash
 # in NDNts directory
@@ -116,11 +116,17 @@ corepack pnpm literate integ/sync-interop/svsps-publisher.ts
 LD_LIBRARY_PATH=build ./build/examples/chat-pubsub /cpp-svs3
 ```
 
-Test `SvSubscriber` (currently broken):
+Test `SvSubscriber` ([in development against ndn-svs#38](https://github.com/named-data/ndn-svs/pull/38)):
 
 ```bash
-# C++: in ndn-svs directory
+# C++: in ndn-svs directory, manual message generation
 LD_LIBRARY_PATH=build ./build/examples/chat-pubsub /cpp-svs3
+
+# C++: in ndn-svs directory, automatic message generation
+while true; do
+  sleep $(awk 'BEGIN { srand(); print rand()*5 }')
+  openssl rand -hex 8
+done | tee /dev/stderr | env LD_LIBRARY_PATH=build ./build/examples/chat-pubsub /cpp-svs3
 
 # in NDNts directory
 corepack pnpm literate integ/sync-interop/svsps-subscriber.ts

@@ -3,6 +3,7 @@ import "@ndn/packet/test-fixture/expect";
 import { Forwarder } from "@ndn/fw";
 import { Certificate, generateSigningKey } from "@ndn/keychain";
 import { Bridge } from "@ndn/l3face";
+import { AltUri } from "@ndn/naming-convention2";
 import { Data, Interest, Name } from "@ndn/packet";
 import { Closers, delay, getOrInsert } from "@ndn/util";
 import { filter } from "streaming-iterables";
@@ -274,6 +275,7 @@ test("get add", async () => {
   const n0 = p.get({ name: "/A", boot: 1736890900 });
   expect(n0.id.name).toEqualName("/A");
   expect(n0.id.boot).toBe(1736890900);
+  expect(n0.dataInterestPrefix).toEqualName(AltUri.parseName("/A/svs-test/t=1736890900"));
   expect(n0.seqNum).toBe(1);
 
   // .get(name) - search for last bootstrap time of the name

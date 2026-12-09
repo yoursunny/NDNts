@@ -1,6 +1,6 @@
 import { consume, type ConsumerOptions } from "@ndn/endpoint";
-import { Segment } from "@ndn/naming-convention2";
-import { Data, Interest, lpm, Name, type NamingConvention, noopSigning, TT as l3TT, type Verifier } from "@ndn/packet";
+import { Segment, SequenceNum } from "@ndn/naming-convention2";
+import { Data, Interest, lpm, Name, noopSigning, TT as l3TT, type Verifier } from "@ndn/packet";
 import { fetch } from "@ndn/segmented-object";
 import { type Subscriber, type Subscription, SubscriptionTable, type SyncUpdate } from "@ndn/sync-api";
 import { Decoder, EvDecoder } from "@ndn/tlv";
@@ -10,7 +10,7 @@ import { TypedEventTarget } from "typescript-event-target";
 
 import { ContentTypeEncap, MappingKeyword, TT, Version0 } from "./an";
 import { MappingEntry } from "./mapping-entry";
-import { conventionSeqNum, type SvSync } from "./sync";
+import type { SvSync } from "./sync";
 
 type EventMap = {
   error: CustomEvent<Error>;
@@ -37,7 +37,6 @@ export class SvSubscriber<ME extends MappingEntry = MappingEntry>
     mappingVerifier = noopSigning,
   }: SvSubscriber.Options) {
     super();
-    this.conventionSeqNum = sync[conventionSeqNum];
     this.mappingBatch = mappingBatch;
     this.mappingEVD = makeMappingEVD<ME>(mappingEntryType as MappingEntry.Constructor<ME>);
     this.mustFilterByMapping = mustFilterByMapping;
@@ -67,7 +66,6 @@ export class SvSubscriber<ME extends MappingEntry = MappingEntry>
     sync.addEventListener("update", this.handleSyncUpdate);
   }
 
-  private readonly conventionSeqNum: NamingConvention<number>;
   private readonly abort = new AbortController();
   private readonly nameSubs = new SubscriptionTable<SvSubscriber.Update>();
   private readonly nameFilters = new WeakMap<Subscription<Name, SvSubscriber.Update>, (entry: ME) => boolean>();
@@ -110,8 +108,8 @@ export class SvSubscriber<ME extends MappingEntry = MappingEntry>
     return sub;
   }
 
-  private readonly handleSyncUpdate = async (update: SyncUpdate<Name>) => {
-    const publisherSubs = this.publisherSubs.list(update.id);
+  private readonly handleSyncUpdate = async (update: SyncUpdate<SvSync.ID>) => {
+    const publisherSubs = this.publisherSubs.list(update.id.name);
     let mapping: Mapping<ME> | undefined;
     if (this.nameSubs.dimension !== 0 && (publisherSubs.size === 0 || this.mustFilterByMapping)) {
       mapping = await this.retrieveMapping(update);
@@ -129,7 +127,7 @@ export class SvSubscriber<ME extends MappingEntry = MappingEntry>
     );
   };
 
-  private async retrieveMapping(update: SyncUpdate<Name>): Promise<Mapping<ME>> {
+  private async retrieveMapping(update: SyncUpdate<SvSync.ID>): Promise<Mapping<ME>> {
     const m = new Map<number, ME>();
     await pipeline(
       () => update.seqNums(),
@@ -139,7 +137,7 @@ export class SvSubscriber<ME extends MappingEntry = MappingEntry>
         const hiSeqNum = range.at(-1)!;
         const node = update.node as SvSync.Node;
         const interest = new Interest();
-        interest.name = node.dataInterestPrefix.append(MappingKeyword, this.conventionSeqNum.create(loSeqNum), this.conventionSeqNum.create(hiSeqNum));
+        interest.name = node.dataInterestPrefix.append(MappingKeyword, SequenceNum.create(loSeqNum), SequenceNum.create(hiSeqNum));
         try {
           const data = await consume(interest, this.mappingConsumerOpts);
           this.mappingEVD.decode(m, new Decoder(data.content));

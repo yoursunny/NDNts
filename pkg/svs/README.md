@@ -11,9 +11,8 @@ This package contains **StateVectorSync** and related protocols, including:
 * [StateVectorSync v3](https://named-data.github.io/StateVectorSync/Specification.html), revision 2026-07-17
   * complete unit test
   * core synchronization logic only, does not deal with Data fetching
-* [SVS-PS](https://named-data.github.io/StateVectorSync/PubSubSpec.html), revision 2025-01-04
-  * only validated with SVS v2 (`svs3: false` option)
+* [SVS-PS v3](https://named-data.github.io/StateVectorSync/PubSubSpec.html), revision 2026-07-24
   * simple unit test
   * piggyback MappingData feature is not supported
 
-Compatibility with the reference implementation is validated in [sync-interop](../../integ/sync-interop).
+Compatibility with other implementations is validated in [sync-interop](../../integ/sync-interop).

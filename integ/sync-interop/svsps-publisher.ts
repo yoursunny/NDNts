@@ -5,16 +5,17 @@ import { makeInMemoryDataStore } from "@ndn/repo";
 import { SvPublisher } from "@ndn/svs";
 import { console, toHex, toUtf8 } from "@ndn/util";
 
-import { args, openSvSync } from "./svs-common";
+import { args, makeHMAC, openSvSync } from "./svs-common";
 
-const sync = await openSvSync(true);
+const [signer, verifier] = await makeHMAC();
+const sync = await openSvSync({ signer, verifier });
 const pub = new SvPublisher({
   sync,
   id: args.me,
   store: await makeInMemoryDataStore(),
   innerSigner: digestSigning,
-  outerSigner: digestSigning,
-  mappingSigner: digestSigning,
+  outerSigner: signer,
+  mappingSigner: signer,
 });
 exitClosers.push(pub);
 

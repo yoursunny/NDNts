@@ -3,14 +3,15 @@ import { digestSigning, Name } from "@ndn/packet";
 import { SvSubscriber } from "@ndn/svs";
 import { console, fromUtf8 } from "@ndn/util";
 
-import { openSvSync } from "./svs-common";
+import { makeHMAC, openSvSync } from "./svs-common";
 
-const sync = await openSvSync(true);
+const [signer, verifier] = await makeHMAC();
+const sync = await openSvSync({ signer, verifier });
 const sub = new SvSubscriber({
   sync,
   innerVerifier: digestSigning,
-  outerVerifier: digestSigning,
-  mappingVerifier: digestSigning,
+  outerVerifier: verifier,
+  mappingVerifier: verifier,
 });
 sub.addEventListener("error", ({ detail }) => console.error(`SUB-ERR ${detail}`));
 exitClosers.push(sub);
