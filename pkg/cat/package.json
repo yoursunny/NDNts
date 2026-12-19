@@ -33,7 +33,7 @@
     "stdout-stream": "^2.0.0",
     "streaming-iterables": "^8.0.1",
     "tslib": "^2.9.1",
-    "yargs": "^18.2.0"
+    "yargs": "^18.2.1"
   },
   "devDependencies": {
     "@types/stdout-stream": "^1.4.2",

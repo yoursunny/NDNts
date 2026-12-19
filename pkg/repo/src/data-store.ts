@@ -36,19 +36,19 @@ export class DataStore extends TypedEventTarget<EventMap>
    * @param ctor - Subclass of abstract-level that accepts options as its last parameter.
    * @param args - `ctor` arguments; last should be options object.
    */
-  public static create<const A extends unknown[], const O extends {}>(
-    ctor: DbCtor<A, O>, ...args: [...A, O]
+  public static create<const A extends unknown[], const O extends {}, D extends Db>(
+    ctor: DbCtor<A, O, D>, ...args: [...A, O]
   ): Promise<DataStore>;
 
-  public static async create<A extends unknown[], O extends {}>(
-      fn: DbOpener | DbCtor<A, O>,
+  public static async create<A extends unknown[], O extends {}, D extends Db>(
+      fn: DbOpener | DbCtor<A, O, D>,
       ...args: [...A, O] | [] // eslint-disable-line @typescript-eslint/no-restricted-types
   ) {
     let db: Db;
     if (args.length === 0) {
       db = await (fn as DbOpener)(AbstractLevelOptions);
     } else {
-      db = new (fn as DbCtor<A, O>)(
+      db = new (fn as DbCtor<A, O, D>)(
         ...(args.slice(0, -1) as A),
         { ...(args.at(-1) as O), ...AbstractLevelOptions },
       );

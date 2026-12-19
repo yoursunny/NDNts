@@ -12,7 +12,7 @@
     "@ndn/svs": "workspace:*",
     "@ndn/util": "workspace:*",
     "tslib": "^2.9.1",
-    "yargs": "^18.2.0"
+    "yargs": "^18.2.1"
   },
   "devDependencies": {
     "@types/yargs": "^17.0.35"

@@ -73,9 +73,10 @@ export type DbOpener<D extends Db = Db> = (opts: AbstractDatabaseOptions<Name, V
  * Constructor of AbstractLevel subclass.
  * @typeParam A - Constructor arguments, excluding the last.
  * @typeParam O - Last constructor argument, which must be the options object.
+ * @typeParam D - AbstractLevel subclass.
  */
-export type DbCtor<A extends unknown[], O extends {}> =
-  new(...a: [...A, O & AbstractDatabaseOptions<Name, Value>]) => Db;
+export type DbCtor<A extends unknown[], O extends {}, D extends Db> =
+  new(...a: [...A, O & AbstractDatabaseOptions<Name, Value>]) => D;
 
 /** A transaction chain in key-value database. */
 export type DbBatch = AbstractChainedBatch<Db, Name, Value>;

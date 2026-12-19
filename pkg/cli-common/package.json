@@ -33,7 +33,7 @@
     "@ndn/packet": "workspace:*",
     "@ndn/util": "workspace:*",
     "dotenv": "^18.0.10",
-    "env-var": "^7.5.0",
+    "env-var": "^8.0.0",
     "tslib": "^2.9.1",
     "wtfnode": "^0.10.1"
   },
