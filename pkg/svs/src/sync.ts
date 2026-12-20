@@ -1,6 +1,6 @@
 import { Forwarder, type FwFace, FwPacket } from "@ndn/fw";
-import { GenericNumber, SequenceNum } from "@ndn/naming-convention2";
-import { Data, Interest, Name, type NameLike, type NamingConvention, noopSigning, nullSigner, type Signer, TT as l3TT, type Verifier } from "@ndn/packet";
+import { SequenceNum } from "@ndn/naming-convention2";
+import { Data, Interest, Name, type NameLike, noopSigning, nullSigner, type Signer, type Verifier } from "@ndn/packet";
 import { type SyncNode, type SyncProtocol, SyncUpdate } from "@ndn/sync-api";
 import { Decoder, Encoder } from "@ndn/tlv";
 import { assert, pushable, randomJitter, trackEventListener } from "@ndn/util";
@@ -8,7 +8,7 @@ import { consume, tap } from "streaming-iterables";
 import type { Promisable } from "type-fest";
 import { TypedEventTarget } from "typescript-event-target";
 
-import { BootTimestamp, TT, Version2, Version3 } from "./an";
+import { BootTimestamp, Version3 } from "./an";
 import { IDImpl, StateVector } from "./state-vector";
 
 interface DebugEntry {
@@ -26,8 +26,6 @@ type EventMap = SyncProtocol.EventMap<SvSync.ID> & {
   rxerror: CustomEvent<[interest: Interest, e: unknown]>;
 };
 
-export const conventionSeqNum = Symbol("@ndn/svs#conventionSeqNum");
-
 /** StateVectorSync participant. */
 export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<SvSync.ID> {
   public static async create({
@@ -42,14 +40,12 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
     suppressionTimeout = SvSync.suppressionExpDelay(suppressionPeriod),
     signer = nullSigner,
     verifier = noopSigning,
-    svs3 = true, // eslint-disable-line @typescript-eslint/no-deprecated
   }: SvSync.Options): Promise<SvSync> {
     if (typeof periodicTimeout === "number") {
       periodicTimeout = [periodicTimeout, 0.1];
     }
 
     const sync = new SvSync(
-      svs3,
       groupPrefix,
       describe,
       initialStateVector,
@@ -66,7 +62,6 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
   }
 
   private constructor(
-      private readonly svs3: boolean,
       public readonly groupPrefix: Name,
       public readonly describe: string,
       private readonly own: StateVector,
@@ -78,7 +73,7 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
       private readonly verifier: Verifier,
   ) {
     super();
-    this.syncDataName = groupPrefix.append(svs3 ? Version3 : Version2);
+    this.syncDataName = groupPrefix.append(Version3);
   }
 
   private makeFace(fw: Forwarder): void {
@@ -90,11 +85,7 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
       routeCapture: false,
     });
 
-    if (this.svs3) {
-      this.face.addRoute(this.syncDataName);
-    } else {
-      this.face.addRoute(this.syncDataName, this.groupPrefix);
-    }
+    this.face.addRoute(this.syncDataName);
   }
 
   private readonly maybeHaveEventListener = trackEventListener(this);
@@ -134,11 +125,7 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
   }
 
   /**
-   * Retrieve or create sync node by name.
-   *
-   * For SVS v2, retrieve or create sync node with specified name.
-   *
-   * For SVS v3, retrieve sync node with specified name and most recent bootstrap time.
+   * Retrieve sync node with specified name and most recent bootstrap time.
    * If no sync node with this name exists, create sync node with current time as bootstrap time.
    */
   public get(name: NameLike): SvSync.Node;
@@ -162,10 +149,8 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
       }
       name = Name.from(name);
 
-      if (!this.svs3) {
-        id = new IDImpl(name);
-      } else if (boot === -1) {
-        id = this.findByName(name) as IDImpl | undefined ?? new IDImpl(name, SvSync.makeBootstrapTime());
+      if (boot === -1) {
+        id = this.findByName(name) ?? new IDImpl(name, SvSync.makeBootstrapTime());
       } else {
         id = new IDImpl(name, boot);
       }
@@ -173,22 +158,13 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
     return new SvSyncNode(id, this.nodeOp);
   }
 
-  /**
-   * Retrieve or create sync node by name.
-   *
-   * For SVS v2, same as `get(name)`.
-   *
-   * For SVS v3, create sync node with specified name and current bootstrap time.
-   * Note the different between `get(name)` and `add(name)`:
-   * - `get(name)` searches for existing sync nodes with specified name first.
-   * - `add(name)` almost always creates a new sync node.
-   */
+  /** Create sync node with specified name and current bootstrap time. */
   public add(name: NameLike): SvSync.Node;
 
-  /** Same as `get(id)` (SVS v3). */
+  /** Same as `get(id)`. */
   public add(id: { name: NameLike; boot: number }): SvSync.Node;
 
-  /** Same as `get(name, boot)` (SVS v3). */
+  /** Same as `get(name, boot)`. */
   public add(name: NameLike, boot: number): SvSync.Node;
 
   public add(arg1: any, boot = SvSync.makeBootstrapTime()) {
@@ -234,11 +210,11 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
     }
 
     if (n === "P" || n < 0) { // dataInterestPrefix or buildDataInterestName
-      const comps = this.svs3 ? [...this.groupPrefix.comps, BootTimestamp.create(id.boot)] : this.groupPrefix.comps;
+      const comps = [...this.groupPrefix.comps, BootTimestamp.create(id.boot)];
       if (n === "P") {
         return id.name.append(...comps);
       }
-      return id.name.append(...comps, this[conventionSeqNum].create(-n));
+      return id.name.append(...comps, SequenceNum.create(-n));
     }
 
     if (!this.face) { // setSeqNum: decrement/remove permitted during initialization
@@ -249,10 +225,6 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
       this.resetTimer(true);
     }
   };
-
-  public get [conventionSeqNum](): NamingConvention<number> {
-    return this.svs3 ? SequenceNum : GenericNumber;
-  }
 
   private readonly handleRxPacket = async (pkt: FwPacket): Promise<void> => {
     if (!(FwPacket.isEncodable(pkt) && pkt.l3 instanceof Interest)) {
@@ -285,26 +257,12 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
    */
   private async parseSyncInterest(interest: Interest): Promise<[recv: StateVector, piggyback: Uint8Array]> {
     assert(interest.appParameters);
-    const d0 = new Decoder(interest.appParameters);
-    const { type, decoder: d1, after } = d0.read();
-    let recv: StateVector;
-    switch (type) {
-      case TT.StateVector: { // SVS v2
-        await this.verifier.verify(interest);
-        recv = d1.decode(StateVector);
-        break;
-      }
-      case l3TT.Data: { // SVS v3
-        const data = d1.decode(Data);
-        assert(data.name.equals(this.syncDataName));
-        await this.verifier.verify(data);
-        recv = Decoder.decode(data.content, StateVector);
-        break;
-      }
-      default: {
-        throw new Error("cannot find StateVector in Interest");
-      }
-    }
+    const data = Decoder.decode(interest.appParameters, Data);
+    assert(data.name.equals(this.syncDataName));
+    await this.verifier.verify(data);
+    const d0 = new Decoder(data.content);
+    const { decoder: d1, after } = d0.read();
+    const recv = d1.decode(StateVector);
     return [recv, after];
   }
 
@@ -377,21 +335,16 @@ export class SvSync extends TypedEventTarget<EventMap> implements SyncProtocol<S
     interest.mustBeFresh = true;
     interest.lifetime = this.syncInterestLifetime;
 
-    if (this.svs3) {
-      const encoder = new Encoder();
-      this.own.encodeTo(encoder, 3);
+    const encoder = new Encoder();
+    this.own.encodeTo(encoder);
 
-      const data = new Data();
-      data.name = this.syncDataName;
-      data.content = encoder.output;
-      await this.signer.sign(data);
+    const data = new Data();
+    data.name = this.syncDataName;
+    data.content = encoder.output;
+    await this.signer.sign(data);
 
-      interest.appParameters = Encoder.encode(data);
-      await interest.updateParamsDigest();
-    } else {
-      interest.appParameters = Encoder.encode(this.own);
-      await this.signer.sign(interest);
-    }
+    interest.appParameters = Encoder.encode(data);
+    await interest.updateParamsDigest();
 
     this.debug("send");
     this.txStream.push(FwPacket.create(interest));
@@ -463,26 +416,16 @@ export namespace SvSync {
     suppressionTimeout?: () => number;
 
     /**
-     * Sync Interest signer (SVS v2).
-     * State Vector Data signer (SVS v3).
+     * State Vector Data signer.
      * @defaultValue nullSigner
      */
     signer?: Signer;
 
     /**
-     * Sync Interest verifier (SVS v2).
-     * State Vector Data verifier (SVS v3).
+     * State Vector Data verifier.
      * @defaultValue no verification
      */
     verifier?: Verifier;
-
-    /**
-     * Enable SVS v3 protocol instead of SVS v2.
-     * @defaultValue true
-     *
-     * @deprecated SVS v2 is deprecated.
-     */
-    svs3?: boolean;
   }
 
   /**

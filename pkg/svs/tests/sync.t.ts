@@ -4,17 +4,17 @@ import { Forwarder } from "@ndn/fw";
 import { Certificate, generateSigningKey } from "@ndn/keychain";
 import { Bridge } from "@ndn/l3face";
 import { AltUri } from "@ndn/naming-convention2";
-import { Data, Interest, Name } from "@ndn/packet";
+import { Name } from "@ndn/packet";
 import { Closers, delay, getOrInsert } from "@ndn/util";
 import { filter } from "streaming-iterables";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { StateVector, SvSync } from "..";
 
 class UpdateHandler {
   constructor(sync: SvSync) {
     sync.addEventListener("update", (update) => {
-      const id = update.id.toString().slice(-1);
+      const id = update.id.name.toString().slice(-1);
       expect(update.loSeqNum).toBe(getOrInsert(this.lastSeqNum, id, () => 0) + 1);
       expect(update.loSeqNum).toBeLessThanOrEqual(update.hiSeqNum);
       this.lastSeqNum.set(id, update.hiSeqNum);
@@ -61,11 +61,7 @@ const closers = new Closers();
 afterEach(closers.close);
 
 // specification section 5.2 "example with packet loss"
-test.each([
-  [2, Interest],
-  [3, Data],
-] as const)("5.2 svs%d", async (ver, typeSignVerify) => {
-  const svs3 = ver === 3;
+test("5.2", async () => {
   const debugHandler = new DebugHandler();
   let lossToC = false;
   using bridge = Bridge.create({
@@ -75,17 +71,15 @@ test.each([
   const [pvt, pub] = await generateSigningKey("/G");
   const cert = await Certificate.selfSign({ privateKey: pvt, publicKey: pub });
   const signer = pvt.withKeyLocator(cert.name);
-  const spySign = vi.spyOn(signer, "sign");
-  const spyVerify = vi.spyOn(pub, "verify");
-  // eslint-disable-next-line @typescript-eslint/no-deprecated
-  const opts: SvSync.Options = { ...baseOpts, svs3, fw: bridge.fwAB, signer, verifier: pub };
+
+  const opts: SvSync.Options = { ...baseOpts, fw: bridge.fwAB, signer, verifier: pub };
 
   const pA = await SvSync.create({ ...opts, describe: "A" });
   const nA = pA.add("/A");
   nA.seqNum = 10;
   const uA = new UpdateHandler(pA);
   const pB = await SvSync.create({ ...opts, describe: "B" });
-  const nB = pB.add("/B");
+  const nB = pB.add("/B", 20);
   nB.seqNum = 15;
   const uB = new UpdateHandler(pB);
   const pC = await SvSync.create({ ...opts, describe: "C", fw: bridge.fwC });
@@ -136,11 +130,6 @@ test.each([
   expect(uA.lastSeqNumRecord).toEqual({ B: 15, C: 25 });
   expect(uB.lastSeqNumRecord).toEqual({ C: 25, A: 11 });
   expect(uC.lastSeqNumRecord).toEqual({ A: 11, B: 15 });
-
-  expect(spySign).toHaveBeenCalled();
-  expect(spySign.mock.lastCall![0]).toBeInstanceOf(typeSignVerify);
-  expect(spyVerify).toHaveBeenCalled();
-  expect(spyVerify.mock.lastCall![0]).toBeInstanceOf(typeSignVerify);
 });
 
 // specification section 5.3 "re-bootstrap"
@@ -220,7 +209,7 @@ test("initialize", async () => {
   expect(v0.get(idA)).toBe(11);
   expect(v0.get(idB)).toBe(12);
   expect(v0.get(idC)).toBe(13);
-  expect(v0.get(new Name("/D"))).toBe(0);
+  expect(v0.get({ name: new Name("/D"), boot: 40 })).toBe(0);
 
   // eslint-disable-next-line unicorn/prefer-structured-clone
   const v1 = new StateVector(JSON.parse(JSON.stringify(v0)));

@@ -1,6 +1,6 @@
 import { Name, TT as l3TT } from "@ndn/packet";
 import { type Decoder, type EncodableTlv, type Encoder, EvDecoder, NNI } from "@ndn/tlv";
-import { fromHex, KeyMap } from "@ndn/util";
+import { assert, fromHex, KeyMap } from "@ndn/util";
 
 import { TT } from "./an";
 
@@ -13,17 +13,14 @@ const EVD = new EvDecoder<NodeMap>("StateVector", TT.StateVector)
       .add(l3TT.Name, (t, { decoder }) => {
         evdContext.set(t, { name: decoder.decode(Name), boot: -1 });
       }, { required: true })
-      .add(TT.SeqNo, (t, { nni }) => {
-        t.set(makeIDImpl(evdContext.get(t)!), { seqNum: nni, lastUpdate: 0 });
-      })
       .add(
         TT.SeqNoEntry,
         new EvDecoder<NodeMap>("SeqNoEntry")
           .add(TT.BootstrapTime, (t, { nni }) => {
             evdContext.get(t)!.boot = nni;
           }, { required: true })
-          .add(TT.SeqNo3, (t, { nni }) => {
-            t.set(makeIDImpl(evdContext.get(t)!), { seqNum: nni, lastUpdate: 0 });
+          .add(TT.SeqNo, (t, { nni }) => {
+            t.set(IDImpl.from(evdContext.get(t)!), { seqNum: nni, lastUpdate: 0 });
           }, { required: true }),
         { repeat: true },
       )
@@ -56,9 +53,9 @@ export class StateVector {
       }
     } else if (from !== undefined) {
       for (const [idStr, seqNum] of Object.entries(from)) {
-        const [nameHex, bootStr = "-1"] = idStr.split(":");
+        const [nameHex, bootStr] = idStr.split(":");
         this.m.set(
-          new IDImpl(new Name(fromHex(nameHex!)), Number.parseInt(bootStr, 10)),
+          new IDImpl(new Name(fromHex(nameHex!)), Number.parseInt(bootStr!, 10)),
           { seqNum, lastUpdate: 0 },
         );
       }
@@ -69,29 +66,29 @@ export class StateVector {
 
   /**
    * Get node sequence number.
-   * @param id - Name (SVS v2) or Name+bootstrapTime (SVS v3).
+   * @param id - Name and bootstrapTime.
    *
    * @remarks
    * If the node does not exist, returns zero.
    */
-  public get(id: Name | StateVector.ID): number {
+  public get(id: StateVector.ID): number {
     return this.getEntry(id).seqNum;
   }
 
   /**
    * Get node entry.
-   * @param id - Name (SVS v2) or Name+bootstrapTime (SVS v3).
+   * @param id - Name and bootstrapTime.
    *
    * @remarks
    * If the node does not exist, returns an entry with seqNum=0.
    */
-  public getEntry(id: Name | StateVector.ID): StateVector.NodeEntry {
+  public getEntry(id: StateVector.ID): StateVector.NodeEntry {
     return this.m.get(id) ?? { seqNum: 0, lastUpdate: 0 };
   }
 
   /**
    * Set node sequence number or entry.
-   * @param id - Name (SVS v2) or Name+bootstrapTime (SVS v3).
+   * @param id - Name and bootstrapTime.
    * @param entry -
    * If specified as number, it's interpreted as sequence number, and `performance.now()` is used
    * as lastUpdate. Otherwise, it's used as the node entry.
@@ -99,17 +96,17 @@ export class StateVector {
    * @remarks
    * Setting sequence number to zero removes the node.
    */
-  public set(id: Name | StateVector.ID, entry: number | StateVector.NodeEntry): void {
+  public set(id: StateVector.ID, entry: number | StateVector.NodeEntry): void {
     entry = typeof entry === "number" ? { seqNum: entry, lastUpdate: performance.now() } : entry;
     if (entry.seqNum <= 0) {
       this.m.delete(id);
     } else {
-      this.m.set(makeIDImpl(id), entry);
+      this.m.set(IDImpl.from(id), entry);
     }
   }
 
   /** Iterate over nodes and their sequence numbers. */
-  public *[Symbol.iterator](): IterableIterator<[id: Name & StateVector.ID, seqNum: number]> {
+  public *[Symbol.iterator](): IterableIterator<[id: StateVector.ID, seqNum: number]> {
     for (const [id, { seqNum }] of this.m) {
       yield [id, seqNum];
     }
@@ -159,31 +156,17 @@ export class StateVector {
   }
 
   /** Encode StateVector TLV. */
-  public encodeTo(encoder: Encoder, version: 2 | 3 = 2): void {
+  public encodeTo(encoder: Encoder): void {
     const list = Array.from(this);
     list.sort(([a], [b]) => -(a.name.compare(b.name) || a.boot - b.boot));
     const sizeBefore = encoder.size;
-    this[`svs${version}EncodeValue`](encoder, list);
-    encoder.prependTypeLength(TT.StateVector, encoder.size - sizeBefore);
-  }
 
-  private svs2EncodeValue(encoder: Encoder, list: ReadonlyArray<[id: Name, seqNum: number]>): void {
-    for (const [id, seqNum] of list) {
-      encoder.prependTlv(
-        TT.StateVectorEntry,
-        id,
-        [TT.SeqNo, NNI(seqNum)],
-      );
-    }
-  }
-
-  private svs3EncodeValue(encoder: Encoder, list: ReadonlyArray<[id: StateVector.ID, seqNum: number]>): void {
     let seqNoEntries: EncodableTlv[] = [];
     for (const [i, [{ name, boot }, seqNum]] of list.entries()) {
       seqNoEntries.unshift([
         TT.SeqNoEntry,
         [TT.BootstrapTime, NNI(boot)],
-        [TT.SeqNo3, NNI(seqNum)],
+        [TT.SeqNo, NNI(seqNum)],
       ]);
 
       const prevEntry = list[i + 1];
@@ -194,6 +177,8 @@ export class StateVector {
       encoder.prependTlv(TT.StateVectorEntry, name, ...seqNoEntries);
       seqNoEntries = [];
     }
+
+    encoder.prependTypeLength(TT.StateVector, encoder.size - sizeBefore);
   }
 
   /** Decode StateVector TLV. */
@@ -208,11 +193,7 @@ export namespace StateVector {
     /** Node prefix. */
     name: Name;
 
-    /**
-     * Node bootstrap timestamp, seconds since Unix epoch (SVS v3).
-     *
-     * This field shall be set to -1 for SVS v2 nodes.
-     */
+    /** Node bootstrap timestamp, seconds since Unix epoch. */
     boot: number;
   }
 
@@ -228,7 +209,7 @@ export namespace StateVector {
   /** Result of {@link StateVector.listOlderThan}. */
   export interface DiffEntry {
     /** Node ID. */
-    id: Name & ID;
+    id: ID;
 
     /** Low sequence number (inclusive). */
     loSeqNum: number;
@@ -238,31 +219,24 @@ export namespace StateVector {
   }
 }
 
-export class IDImpl extends Name implements StateVector.ID {
-  constructor(name: Name, public readonly boot = -1) {
-    super(name);
+export class IDImpl implements StateVector.ID {
+  public static from(id: StateVector.ID): IDImpl {
+    if (id instanceof IDImpl) {
+      return id;
+    }
+    return new IDImpl(id.name, id.boot);
   }
 
-  public get name(): Name {
-    return this;
+  constructor(public readonly name: Name, public readonly boot: number) {
+    assert(boot >= 0);
   }
 }
 
-export function makeIDImpl(input: Name | StateVector.ID): IDImpl {
-  if (input instanceof IDImpl) {
-    return input;
-  }
-  if ("boot" in input) {
-    return new IDImpl(input.name, input.boot);
-  }
-  return new IDImpl(input);
+function mapKeyOf(id: StateVector.ID): string {
+  return `${id.name.valueHex}:${id.boot}`;
 }
 
-function mapKeyOf(id: Name | StateVector.ID): string {
-  return "boot" in id ? `${id.name.valueHex}:${id.boot}` : `${id.valueHex}:-1`;
-}
-
-class NodeMap extends KeyMap<IDImpl, StateVector.NodeEntry, string, Parameters<typeof mapKeyOf>[0]> {
+class NodeMap extends KeyMap<IDImpl, StateVector.NodeEntry, string, StateVector.ID> {
   constructor() {
     super(mapKeyOf);
   }
