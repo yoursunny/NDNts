@@ -6,7 +6,7 @@ import { TT } from "./an";
 
 function makeEvd<M extends MappingEntry>(title: string) {
   return new EvDecoder<M>(title)
-    .add(TT.SeqNo, (t, { nni }) => t.seqNum = nni, { order: 1, required: true })
+    .add(TT.MappingSeqNo, (t, { nni }) => t.seqNum = nni, { order: 1, required: true })
     .add(l3TT.Name, (t, { value }) => t.name = new Name(value), { order: 2, required: true });
 }
 
@@ -24,7 +24,7 @@ export class MappingEntry implements EncodableObj {
   public encodeTo(encoder: Encoder): void {
     encoder.prependTlv(
       TT.MappingEntry,
-      [TT.SeqNo, GenericNumber.create(this.seqNum).value],
+      [TT.MappingSeqNo, GenericNumber.create(this.seqNum).value],
       this.name,
       ...this.encodeValueExt(),
     );

@@ -9,6 +9,7 @@ export const TT = {
   SeqNo: 0xD6,
   MappingData: 0xCD,
   MappingEntry: 0xCE,
+  MappingSeqNo: 0xCC, // SVS-PS has a different SEQ-NO-TYPE definition than SVS
 } as const;
 
 export const MappingKeyword = Component.from("MAPPING");

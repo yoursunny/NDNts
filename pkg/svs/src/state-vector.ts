@@ -230,6 +230,10 @@ export class IDImpl implements StateVector.ID {
   constructor(public readonly name: Name, public readonly boot: number) {
     assert(boot >= 0);
   }
+
+  public toString(): string {
+    return `${this.name}:${this.boot}`;
+  }
 }
 
 function mapKeyOf(id: StateVector.ID): string {
