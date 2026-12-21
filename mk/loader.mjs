@@ -1,94 +1,94 @@
-import fs from "node:fs/promises";
-import { promisify } from "node:util";
+import fs from "node:fs";
+import { registerHooks } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import * as K from "@k-foss/ts-esnode";
 import codedown from "codedown"; // eslint-disable-line import-x/no-extraneous-dependencies
-import readlink from "readlink";
+import { transformSync } from "esbuild";
 
-const readlinkPromise = promisify(readlink);
-
-/**
- * @typedef {import("node:module").ResolveHookContext} ResolveHookContext
- * @typedef {import("node:module").ResolveFnOutput} ResolveFnOutput
- * @typedef {import("node:module").LoadHookContext} LoadHookContext
- * @typedef {import("node:module").LoadFnOutput} LoadFnOutput
- */
+const tsconfigRaw = fs.readFileSync(path.resolve(import.meta.dirname, "tsconfig-literate.json"), "utf8");
 
 /**
  * Node.js loader resolve hook.
- * @param {string} specifier
- * @param {ResolveHookContext} context
- * @param {(specifier: string, context: ResolveHookContext) => Promise<ResolveResult>} nextResolve
- * @returns {Promise<ResolveFnOutput>}
+ * @type {import("node:module").ResolveHook}
  */
-export async function resolve(specifier, context, nextResolve) {
+function resolve(specifier, context, nextResolve) {
+  const specifierComps = specifier.split("/");
+  if (specifierComps.length === 2 && specifierComps[0] === "@ndn") {
+    return {
+      shortCircuit: true,
+      url: pathToFileURL(path.join(import.meta.dirname, "../pkg", specifierComps[1], "lib/mod_node.js")).toString(),
+    };
+  }
+
   try {
-    const { protocol, pathname } = new URL(specifier);
-    if (protocol === "file:" && pathname.endsWith(".md")) {
+    const u = new URL(specifier);
+    if (u.protocol === "file:" && u.pathname.endsWith(".md")) {
       return {
-        format: "module",
+        format: "md",
         shortCircuit: true,
-        url: `${specifier}.ts`,
+        url: u.toString(),
       };
     }
   } catch {}
 
+  /** @type {import("node:module").ResolveFnOutput} */
   let r;
   try {
-    r = await K.resolve(specifier, context, nextResolve);
+    r = nextResolve(specifier, context);
   } catch (err_) {
-    const err = new Error(`${err_} when resolving ${specifier} in ${context.parentURL}`);
-    err.cause = err_;
-    throw err;
+    const throwResolveErr = () => {
+      const err = new Error(`${err_} when resolving ${specifier} in ${context.parentURL}`);
+      err.cause = err_;
+      throw err;
+    };
+
+    if (specifier.startsWith(".") && !specifier.endsWith(".ts")) {
+      try {
+        r = nextResolve(specifier.replace(/(\.js)?$/, ".ts"), context);
+      } catch {
+        throwResolveErr();
+      }
+    } else {
+      throwResolveErr();
+    }
   }
 
-  try {
-    const u = new URL(r.url);
-    if (u.protocol === "file:") {
-      if (specifier.startsWith("@ndn/") && u.pathname.endsWith("/src/mod.ts")) {
-        u.pathname = u.pathname.replace(/\/src\/mod.ts$/, "/lib/mod_node.js");
-      }
-      u.pathname = await readlinkPromise(u.pathname);
-    }
-    r.url = u.toString();
-  } catch {}
+  const u = new URL(r.url);
   return {
+    format: u.protocol === "file:" && path.extname(fileURLToPath(u)) === ".ts" ? "ts" : undefined,
     shortCircuit: true,
-    ...r,
+    url: r.url,
   };
 }
 
 /**
  * Node.js loader load hook.
- * @param {string} url
- * @param {LoadHookContext} context
- * @param {(url: string, context: LoadHookContext) => Promise<LoadFnOutput>} nextLoad
- * @returns {Promise<LoadFnOutput>}
+ * @type {import("node:module").LoadHook}
  */
-export async function load(url, context, nextLoad) {
-  let { protocol, pathname } = new URL(url);
-  if (!(protocol === "file:" && pathname.endsWith(".ts"))) {
+function load(url, context, nextLoad) {
+  if (!["md", "ts"].includes(context.format)) {
     return nextLoad(url, context);
   }
 
-  const isLiterate = pathname.endsWith(".md.ts");
-  if (isLiterate) {
-    pathname = pathname.replace(/\.md\.ts$/, ".md");
-  }
-  let content = await fs.readFile(pathname, "utf8");
-  if (isLiterate) {
+  const filePath = fileURLToPath(url);
+  let content = fs.readFileSync(filePath, "utf8");
+  if (context.format === "md") {
     content = codedown(content, "ts");
   }
 
-  const { source } = await K.transformSource(content, {
-    format: "module",
-    shortCircuit: true,
-    url,
-  }, () => { throw new Error("unexpected call to defaultTransformSource"); });
+  const { code } = transformSync(content, {
+    format: "esm",
+    loader: "ts",
+    sourcefile: filePath,
+    tsconfigRaw,
+  });
 
   return {
     format: "module",
     shortCircuit: true,
-    source,
+    source: code,
   };
 }
+
+registerHooks({ resolve, load });

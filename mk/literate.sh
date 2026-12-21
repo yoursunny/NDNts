@@ -14,7 +14,7 @@ literate_run() {
     FILE=README.md
   fi
   shift
-  node --import $ROOTDIR/mk/loader-import.mjs $FILE "$@"
+  node --import $ROOTDIR/mk/loader.mjs $FILE "$@"
   popd >/dev/null
 }
 

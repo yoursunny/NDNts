@@ -2,10 +2,10 @@
   "name": "@ndn/mk",
   "private": true,
   "devDependencies": {
-    "@k-foss/ts-esnode": "^2.0.3",
     "@nodelib/fs.walk": "^3.0.1",
     "@pnpm/lockfile-types": "^7.1.3",
     "compare-versions": "6.1.1",
+    "esbuild": "^0.28.2",
     "js-yaml": "^5.6.0",
     "readlink": "^3.0.0",
     "split2": "^4.2.0",

@@ -9,5 +9,5 @@ while read -r SCRIPT_REL; do
   SCRIPT_CMD="${SCRIPT_CMD%.sh}"
   eval "$SCRIPT_CMD() { bash \"$SCRIPT_ABS\" \"\$@\" ; }"
   export -f "$SCRIPT_CMD"
-done < <(git grep -l loader-import.mjs "$(dirname "${BASH_SOURCE[0]}")"/../pkg)
+done < <(git grep -l loader.mjs "$(dirname "${BASH_SOURCE[0]}")"/../pkg)
 unset SCRIPT_REL SCRIPT_ABS SCRIPT_CMD

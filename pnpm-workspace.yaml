@@ -1,6 +1,7 @@
 allowBuilds:
   bufferutil: true
   classic-level: true
+  esbuild: true
   puppeteer: true
   unrs-resolver: true
 
